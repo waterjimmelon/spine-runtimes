@@ -1,0 +1,37 @@
+name: Build Spine iOS IPA
+
+on:
+  workflow_dispatch: # 允許我們手動點擊執行
+
+jobs:
+  build:
+    runs-on: macos-latest # 借用雲端 Mac (內建 Xcode)
+
+    steps:
+      - name: 下載原始碼
+        uses: actions/checkout@v4
+
+      - name: 編譯 Spine iOS 範例 (無簽章)
+        run: |
+          cd spine-ios/Example
+          xcodebuild clean build \
+            -project "Spine iOS Example.xcodeproj" \
+            -scheme "Spine iOS Example" \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: 將 .app 打包成未簽章的 .ipa
+        run: |
+          mkdir -p Payload
+          cp -r "spine-ios/Example/build/Build/Products/Release-iphoneos/"*.app Payload/
+          zip -r SpineViewer.ipa Payload
+
+      - name: 上傳 IPA 供下載
+        uses: actions/upload-artifact@v4
+        with:
+          name: SpineViewer-IPA
+          path: SpineViewer.ipa
