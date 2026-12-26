@@ -16,6 +16,23 @@ struct SimpleAnimation: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            // 頂部操作列（取代原本的 .toolbar 以避開編譯衝突）
+            HStack {
+                Text(atlasURL == nil ? "尚未載入動畫" : "已載入：\(animations.count) 個動作")
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+                Spacer()
+                Button("開啟資料夾") {
+                    showPicker = true
+                }
+                .buttonStyle(.borderedProminent)
+            }
+            .padding(.horizontal)
+            .padding(.vertical, 8)
+
+            Divider()
+
+            // 動畫顯示區
             ZStack {
                 Color(.systemBackground).ignoresSafeArea()
                 if let atlas = atlasURL, let skeleton = skeletonURL {
@@ -34,6 +51,7 @@ struct SimpleAnimation: View {
                 }
             }
 
+            // 底部動畫切換列
             if !animations.isEmpty {
                 Divider()
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -56,13 +74,6 @@ struct SimpleAnimation: View {
         }
         .navigationTitle("Spine 預覽器")
         .inlineNavigationTitle()
-        .toolbar {
-            ToolbarItem(placement: .navigationBarTrailing) {
-                Button("開啟資料夾") {
-                    showPicker = true
-                }
-            }
-        }
         .fileImporter(
             isPresented: $showPicker,
             allowedContentTypes: [.folder],
@@ -100,17 +111,19 @@ struct SimpleAnimation: View {
                 return
             }
 
-            // 更新檔案路徑並強制重建 SpineView
             self.atlasURL = foundAtlas
             self.skeletonURL = foundSkel
             self.viewID = UUID()
 
-            // 等待 SpineView 初始化後，自動抓取所有動畫名稱並播放第一個
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                let data = controller.skeletonData
-                let animNames = data.animations.map { $0.name }
-                self.animations = animNames
-                if let first = animNames.first {
+                let animList = controller.skeletonData.animations
+                var names: [String] = []
+                for i in 0..<animList.size {
+                    let name = String(animList[i].name)
+                    names.append(name)
+                }
+                self.animations = names
+                if let first = names.first {
                     self.selectedAnim = first
                     controller.animationState.setAnimation(0, first, true)
                 }
