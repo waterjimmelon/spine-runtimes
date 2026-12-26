@@ -1,25 +1,33 @@
-import SpineiOS
 import SwiftUI
 import UniformTypeIdentifiers
+import WebKit
 
 struct SimpleAnimation: View {
     @State private var showPicker = false
-    @State private var atlasURL: URL?
-    @State private var skeletonURL: URL?
-    @State private var animations: [String] = []
-    @State private var selectedAnim: String = ""
-    @State private var statusText: String = "請點擊右上角「開啟資料夾」\n選擇包含 .atlas、.png 與 .json/.skel 的資料夾"
-    @State private var viewID = UUID()
-    @State private var activeController: SpineController?
+    @State private var selectedVersion = "4.1"
+    @State private var statusText = "請選擇版本，並點擊「開啟資料夾」\n選取包含 .atlas、.png 及 .json/.skel 的資料夾"
+    @State private var payload: SpineWebPayload?
+    @State private var loadID = UUID()
+
+    private let versions = ["3.8", "4.0", "4.1", "4.2", "4.3"]
 
     var body: some View {
         VStack(spacing: 0) {
-            // 頂部操作列
-            HStack {
-                Text(atlasURL == nil ? "尚未載入動畫" : "已載入：\(animations.count) 個動作")
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
+            // 頂部控制列：版本切換 + 開啟資料夾
+            HStack(spacing: 10) {
+                Picker("版本", selection: $selectedVersion) {
+                    ForEach(versions, id: \.self) { v in
+                        Text("v\(v)").tag(v)
+                    }
+                }
+                .pickerStyle(.menu)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(Color(.secondarySystemBackground))
+                .cornerRadius(8)
+
                 Spacer()
+
                 Button(action: {
                     showPicker = true
                 }) {
@@ -37,23 +45,12 @@ struct SimpleAnimation: View {
 
             Divider()
 
-            // 動畫顯示區
+            // WebView 播放區
             ZStack {
                 Color(.systemBackground).ignoresSafeArea()
-                if let atlas = atlasURL, let skeleton = skeletonURL {
-                    SpineFilePlayerView(
-                        atlasURL: atlas,
-                        skeletonURL: skeleton,
-                        onLoaded: { controller, names in
-                            self.activeController = controller
-                            self.animations = names
-                            if let first = names.first {
-                                self.selectedAnim = first
-                                _ = controller.animationState.setAnimation(0, first, true)
-                            }
-                        }
-                    )
-                    .id(viewID)
+                if let currentPayload = payload {
+                    SpineWebView(payload: currentPayload, version: selectedVersion)
+                        .id("\(loadID)-\(selectedVersion)")
                 } else {
                     Text(statusText)
                         .multilineTextAlignment(.center)
@@ -61,34 +58,8 @@ struct SimpleAnimation: View {
                         .padding()
                 }
             }
-
-            // 底部動畫切換列
-            if !animations.isEmpty {
-                Divider()
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack {
-                        ForEach(animations, id: \.self) { anim in
-                            Button(action: {
-                                selectedAnim = anim
-                                if let ctrl = activeController {
-                                    _ = ctrl.animationState.setAnimation(0, anim, true)
-                                }
-                            }) {
-                                Text(anim)
-                                    .font(.subheadline.bold())
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 6)
-                                    .background(selectedAnim == anim ? Color.accentColor : Color.gray)
-                                    .foregroundColor(.white)
-                                    .cornerRadius(8)
-                            }
-                        }
-                    }
-                    .padding()
-                }
-            }
         }
-        .navigationTitle("Spine 預覽器")
+        .navigationTitle("Spine 全版本預覽")
         .inlineNavigationTitle()
         .fileImporter(
             isPresented: $showPicker,
@@ -111,7 +82,7 @@ struct SimpleAnimation: View {
 
         do {
             let tempDir = FileManager.default.temporaryDirectory
-                .appendingPathComponent("SpinePreview", isDirectory: true)
+                .appendingPathComponent("SpineWebPreview", isDirectory: true)
             try? FileManager.default.removeItem(at: tempDir)
             try FileManager.default.copyItem(at: url, to: tempDir)
 
@@ -119,71 +90,113 @@ struct SimpleAnimation: View {
                 at: tempDir,
                 includingPropertiesForKeys: nil
             )
-            guard let foundAtlas = files.first(where: { $0.pathExtension.lowercased() == "atlas" }),
-                  let foundSkel = files.first(where: { ["json", "skel"].contains($0.pathExtension.lowercased()) }) else {
+
+            guard let atlasURL = files.first(where: { $0.pathExtension.lowercased() == "atlas" }),
+                  let skelURL = files.first(where: { ["json", "skel"].contains($0.pathExtension.lowercased()) }) else {
                 statusText = "資料夾內找不到 .atlas 或 .json/.skel 檔案"
-                atlasURL = nil
-                skeletonURL = nil
+                payload = nil
                 return
             }
 
-            self.animations = []
-            self.selectedAnim = ""
-            self.activeController = nil
-            self.atlasURL = foundAtlas
-            self.skeletonURL = foundSkel
-            self.viewID = UUID()
+            let isBinary = skelURL.pathExtension.lowercased() == "skel"
+            var rawDataURIs: [String: String] = [:]
+
+            for fileURL in files {
+                let name = fileURL.lastPathComponent
+                let ext = fileURL.pathExtension.lowercased()
+                guard ["atlas", "json", "skel", "png", "jpg", "jpeg", "webp"].contains(ext) else { continue }
+                let data = try Data(contentsOf: fileURL)
+                let mime: String
+                switch ext {
+                case "png": mime = "image/png"
+                case "jpg", "jpeg": mime = "image/jpeg"
+                case "webp": mime = "image/webp"
+                case "json": mime = "application/json"
+                case "atlas": mime = "text/plain"
+                default: mime = "application/octet-stream"
+                }
+                rawDataURIs[name] = "data:\(mime);base64,\(data.base64EncodedString())"
+            }
+
+            self.payload = SpineWebPayload(
+                atlasName: atlasURL.lastPathComponent,
+                skelName: skelURL.lastPathComponent,
+                isBinary: isBinary,
+                rawDataURIs: rawDataURIs
+            )
+            self.loadID = UUID()
         } catch {
             statusText = "載入失敗：\(error.localizedDescription)"
-            atlasURL = nil
-            skeletonURL = nil
+            payload = nil
         }
     }
 }
 
-struct SpineFilePlayerView: View {
-    let atlasURL: URL
-    let skeletonURL: URL
-    let onLoaded: (SpineController, [String]) -> Void
+struct SpineWebPayload {
+    let atlasName: String
+    let skelName: String
+    let isBinary: Bool
+    let rawDataURIs: [String: String]
+}
 
-    @StateObject private var controller: SpineController
+struct SpineWebView: UIViewRepresentable {
+    let payload: SpineWebPayload
+    let version: String
 
-    init(
-        atlasURL: URL,
-        skeletonURL: URL,
-        onLoaded: @escaping (SpineController, [String]) -> Void
-    ) {
-        self.atlasURL = atlasURL
-        self.skeletonURL = skeletonURL
-        self.onLoaded = onLoaded
-        _controller = StateObject(
-            wrappedValue: SpineController(
-                onInitialized: { ctrl in
-                    let animList = ctrl.skeletonData.animations
-                    var names: [String] = []
-                    for i in 0..<Int(animList.count) {
-                        if let name = animList[i]?.name {
-                            names.append(String(name))
-                        }
-                    }
-                    DispatchQueue.main.async {
-                        onLoaded(ctrl, names)
-                    }
-                }
-            )
-        )
+    func makeUIView(context: Context) -> WKWebView {
+        let config = WKWebViewConfiguration()
+        config.allowsInlineMediaPlayback = true
+        let webView = WKWebView(frame: .zero, configuration: config)
+        webView.isOpaque = false
+        webView.backgroundColor = .clear
+        return webView
     }
 
-    var body: some View {
-        SpineView(
-            from: .http(atlasURL: atlasURL, skeletonURL: skeletonURL),
-            controller: controller,
-            mode: .fit,
-            alignment: .center
-        )
-        .onDisappear {
-            controller.dispose()
-        }
+    func updateUIView(_ webView: WKWebView, context: Context) {
+        let jsonData = (try? JSONSerialization.data(withJSONObject: payload.rawDataURIs)) ?? Data()
+        let rawURIsJSON = String(data: jsonData, encoding: .utf8) ?? "{}"
+        let skelKey = payload.isBinary ? "binaryUrl" : "jsonUrl"
+
+        let html = """
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+            <style>
+                html, body, #player-container {
+                    margin: 0; padding: 0; width: 100%; height: 100%;
+                    overflow: hidden; background: #1e1e1e;
+                }
+            </style>
+            <link rel="stylesheet" href="https://unpkg.com/@esotericsoftware/spine-player@\(version)/dist/spine-player.css">
+            <script src="https://unpkg.com/@esotericsoftware/spine-player@\(version)/dist/iife/spine-player.js"></script>
+        </head>
+        <body>
+            <div id="player-container"></div>
+            <script>
+                try {
+                    const rawURIs = \(rawURIsJSON);
+                    new spine.SpinePlayer("player-container", {
+                        \(skelKey): "\(payload.skelName)",
+                        atlasUrl: "\(payload.atlasName)",
+                        rawDataURIs: rawURIs,
+                        showControls: true,
+                        alpha: true,
+                        backgroundColor: "#1e1e1e",
+                        premultipliedAlpha: true,
+                        error: function(player, msg) {
+                            document.body.innerHTML = "<div style='color:#ff6b6b;padding:20px;font-family:sans-serif;'>載入錯誤 (v\(version))：<br>" + msg + "</div>";
+                        }
+                    });
+                } catch (e) {
+                    document.body.innerHTML = "<div style='color:#ff6b6b;padding:20px;font-family:sans-serif;'>啟動失敗：<br>" + e.message + "</div>";
+                }
+            </script>
+        </body>
+        </html>
+        """
+
+        webView.loadHTMLString(html, baseURL: URL(string: "https://localhost/"))
     }
 }
 
