@@ -385,14 +385,18 @@ struct SpineLayerWebView: UIViewRepresentable {
                     overflow: hidden; background: transparent !important;
                 }
                 .spine-player-canvas {
+                    position: relative !important;
+                    z-index: 1 !important;
                     background: transparent !important;
                     pointer-events: none !important;
                     transform-origin: center center;
                     transform: translate(\(offset.width)px, \(offset.height)px) scale(\(scale));
                 }
                 .spine-player-controls {
-                    pointer-events: auto !important;
+                    position: relative !important;
                     z-index: 9999 !important;
+                    pointer-events: auto !important;
+                    background: rgba(0, 0, 0, 0.75) !important;
                 }
             </style>
             <link rel="stylesheet" href="https://unpkg.com/@esotericsoftware/spine-player@\(layer.version)/dist/spine-player.css">
