@@ -1,8 +1,8 @@
 import SwiftUI
-import Spine
+import SpineiOS
 import UniformTypeIdentifiers
 
-struct SimpleAnimationView: View {
+struct SimpleAnimation: View {
     @StateObject private var controller = SpineController(onInitialized: { _ in })
     @State private var showPicker = false
     @State private var animations: [String] = []
@@ -12,12 +12,11 @@ struct SimpleAnimationView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // 動畫顯示區
             ZStack {
                 Color(.systemBackground).ignoresSafeArea()
                 if currentFolder != nil {
                     SpineView(from: .custom, controller: controller, boundsProvider: FitBounds(alignment: .center))
-                        .id(currentFolder) // 切換資料夾時重新建立視圖
+                        .id(currentFolder)
                 } else {
                     Text(statusText)
                         .multilineTextAlignment(.center)
@@ -26,7 +25,6 @@ struct SimpleAnimationView: View {
                 }
             }
 
-            // 底部動畫切換列
             if !animations.isEmpty {
                 Divider()
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -72,7 +70,6 @@ struct SimpleAnimationView: View {
         defer { if hasAccess { url.stopAccessingSecurityScopedResource() } }
 
         do {
-            // 複製到 App 暫存區以確保持續讀取權限與貼圖路徑正確
             let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("SpinePreview", isDirectory: true)
             try? FileManager.default.removeItem(at: tempDir)
             try FileManager.default.copyItem(at: url, to: tempDir)
