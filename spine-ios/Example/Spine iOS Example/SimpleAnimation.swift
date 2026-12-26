@@ -20,150 +20,150 @@ struct SimpleAnimation: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            // 上方控制列固定在最上層
             VStack(spacing: 0) {
-            // 頂部控制列
-            HStack(spacing: 8) {
-                Picker("版本", selection: $selectedVersion) {
-                    ForEach(versions, id: \.self) { v in
-                        Text("v\(v)").tag(v)
+                HStack(spacing: 8) {
+                    Picker("版本", selection: $selectedVersion) {
+                        ForEach(versions, id: \.self) { v in
+                            Text("v\(v)").tag(v)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 4)
+                    .background(Color(.secondarySystemBackground))
+                    .cornerRadius(8)
+
+                    Spacer()
+
+                    Button(action: {
+                        showPicker = true
+                    }) {
+                        Text("+ 新增圖層")
+                            .font(.subheadline.bold())
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(Color.accentColor)
+                            .foregroundColor(.white)
+                            .cornerRadius(8)
                     }
                 }
-                .pickerStyle(.menu)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 4)
-                .background(Color(.secondarySystemBackground))
-                .cornerRadius(8)
+                .padding(.horizontal)
+                .padding(.top, 8)
+                .padding(.bottom, 4)
 
-                Spacer()
+                // 縮放與手勢切換列
+                HStack(spacing: 8) {
+                    Button(action: {
+                        isZoomMode.toggle()
+                    }) {
+                        Text(isZoomMode ? "🔓 縮放拖曳中" : "👆 點擊按鈕中")
+                            .font(.caption.bold())
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(isZoomMode ? Color.orange : Color(.secondarySystemBackground))
+                            .foregroundColor(isZoomMode ? .white : .primary)
+                            .cornerRadius(8)
+                    }
 
-                Button(action: {
-                    showPicker = true
-                }) {
-                    Text("+ 新增圖層")
-                        .font(.subheadline.bold())
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(Color.accentColor)
-                        .foregroundColor(.white)
-                        .cornerRadius(8)
+                    Button(action: {
+                        scale = max(scale - 0.5, 0.3)
+                        lastScale = scale
+                    }) {
+                        Text("−")
+                            .font(.subheadline.bold())
+                            .frame(width: 30, height: 28)
+                            .background(Color(.secondarySystemBackground))
+                            .foregroundColor(.primary)
+                            .cornerRadius(6)
+                    }
+
+                    Text("\(Int(scale * 100))%")
+                        .font(.caption.monospacedDigit())
+                        .frame(minWidth: 40)
+
+                    Button(action: {
+                        scale = min(scale + 0.5, 6.0)
+                        lastScale = scale
+                    }) {
+                        Text("+")
+                            .font(.subheadline.bold())
+                            .frame(width: 30, height: 28)
+                            .background(Color(.secondarySystemBackground))
+                            .foregroundColor(.primary)
+                            .cornerRadius(6)
+                    }
+
+                    Spacer()
+
+                    Button(action: {
+                        scale = 1.0
+                        lastScale = 1.0
+                        offset = .zero
+                        lastOffset = .zero
+                    }) {
+                        Text("重置")
+                            .font(.caption.bold())
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 6)
+                            .background(Color(.secondarySystemBackground))
+                            .foregroundColor(.primary)
+                            .cornerRadius(6)
+                    }
                 }
-            }
-            .padding(.horizontal)
-            .padding(.top, 8)
-            .padding(.bottom, 4)
+                .padding(.horizontal)
+                .padding(.bottom, 8)
 
-            // 第二排：縮放與手勢切換列
-            HStack(spacing: 8) {
-                Button(action: {
-                    isZoomMode.toggle()
-                }) {
-                    Text(isZoomMode ? "🔓 縮放拖曳中" : "👆 點擊按鈕中")
-                        .font(.caption.bold())
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(isZoomMode ? Color.orange : Color(.secondarySystemBackground))
-                        .foregroundColor(isZoomMode ? .white : .primary)
-                        .cornerRadius(8)
-                }
-
-                Button(action: {
-                    scale = max(scale - 0.5, 0.3)
-                    lastScale = scale
-                }) {
-                    Text("−")
-                        .font(.subheadline.bold())
-                        .frame(width: 30, height: 28)
-                        .background(Color(.secondarySystemBackground))
-                        .foregroundColor(.primary)
-                        .cornerRadius(6)
-                }
-
-                Text("\(Int(scale * 100))%")
-                    .font(.caption.monospacedDigit())
-                    .frame(minWidth: 40)
-
-                Button(action: {
-                    scale = min(scale + 0.5, 6.0)
-                    lastScale = scale
-                }) {
-                    Text("+")
-                        .font(.subheadline.bold())
-                        .frame(width: 30, height: 28)
-                        .background(Color(.secondarySystemBackground))
-                        .foregroundColor(.primary)
-                        .cornerRadius(6)
-                }
-
-                Spacer()
-
-                Button(action: {
-                    scale = 1.0
-                    lastScale = 1.0
-                    offset = .zero
-                    lastOffset = .zero
-                }) {
-                    Text("重置")
-                        .font(.caption.bold())
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 6)
-                        .background(Color(.secondarySystemBackground))
-                        .foregroundColor(.primary)
-                        .cornerRadius(6)
-                }
-            }
-            .padding(.horizontal)
-            .padding(.bottom, 8)
-
-            // 已加入的圖層列表
-            if !layers.isEmpty {
-                Divider()
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(layers) { layer in
-                            HStack(spacing: 6) {
-                                Text("\(layer.displayName) (v\(layer.version))")
-                                    .font(.caption.bold())
-                                    .lineLimit(1)
-                                Button(action: {
-                                    layers.removeAll { $0.id == layer.id }
-                                    if activeLayerID == layer.id {
-                                        activeLayerID = layers.last?.id
+                // 已加入的圖層列表
+                if !layers.isEmpty {
+                    Divider()
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(layers) { layer in
+                                HStack(spacing: 6) {
+                                    Text("\(layer.displayName) (v\(layer.version))")
+                                        .font(.caption.bold())
+                                        .lineLimit(1)
+                                    Button(action: {
+                                        layers.removeAll { $0.id == layer.id }
+                                        if activeLayerID == layer.id {
+                                            activeLayerID = layers.last?.id
+                                        }
+                                    }) {
+                                        Image(systemName: "xmark.circle.fill")
+                                            .font(.caption)
+                                            .foregroundColor(.white.opacity(0.85))
                                     }
-                                }) {
-                                    Image(systemName: "xmark.circle.fill")
-                                        .font(.caption)
-                                        .foregroundColor(.white.opacity(0.85))
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(activeLayerID == layer.id ? Color.accentColor : Color.gray)
+                                .foregroundColor(.white)
+                                .cornerRadius(14)
+                                .onTapGesture {
+                                    activeLayerID = layer.id
                                 }
                             }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(activeLayerID == layer.id ? Color.accentColor : Color.gray)
-                            .foregroundColor(.white)
-                            .cornerRadius(14)
-                            .onTapGesture {
-                                activeLayerID = layer.id
+
+                            Button("清空") {
+                                layers.removeAll()
+                                activeLayerID = nil
                             }
+                            .font(.caption.bold())
+                            .foregroundColor(.red)
+                            .padding(.horizontal, 6)
                         }
-
-                        Button("清空") {
-                            layers.removeAll()
-                            activeLayerID = nil
-                        }
-                        .font(.caption.bold())
-                        .foregroundColor(.red)
-                        .padding(.horizontal, 6)
+                        .padding(.horizontal)
+                        .padding(.vertical, 6)
                     }
-                    .padding(.horizontal)
-                    .padding(.vertical, 6)
                 }
+
+                Divider()
             }
+            .background(Color(.systemBackground))
+            .zIndex(1)
 
-            Divider()
-        }
-        .background(Color(.systemBackground))
-        .zIndex(1)
-
-            // 多圖層疊加 + 雙指縮放拖曳畫布
+            // 多圖層疊加畫布（只有動畫本體會縮放，控制列固定在底部）
             GeometryReader { _ in
                 ZStack {
                     Color(red: 0.12, green: 0.12, blue: 0.12)
@@ -179,14 +179,13 @@ struct SimpleAnimation: View {
                             ForEach(layers) { layer in
                                 SpineLayerWebView(
                                     layer: layer,
-                                    showControls: activeLayerID == layer.id
+                                    showControls: activeLayerID == layer.id,
+                                    scale: scale,
+                                    offset: offset
                                 )
-                                // 處於縮放模式時，完全不讓 WebView 攔截觸控
                                 .allowsHitTesting(!isZoomMode && activeLayerID == layer.id)
                             }
                         }
-                        .scaleEffect(scale)
-                        .offset(offset)
 
                         // 縮放模式下鋪上一層透明手勢感應區
                         if isZoomMode {
@@ -312,6 +311,8 @@ struct SpineLayer: Identifiable {
 struct SpineLayerWebView: UIViewRepresentable {
     let layer: SpineLayer
     let showControls: Bool
+    let scale: CGFloat
+    let offset: CGSize
 
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
@@ -327,7 +328,15 @@ struct SpineLayerWebView: UIViewRepresentable {
     func updateUIView(_ webView: WKWebView, context: Context) {
         let controlsFlag = showControls ? "true" : "false"
         if context.coordinator.lastLoadedID == layer.id {
-            let js = "document.querySelectorAll('.spine-player-controls').forEach(el => el.style.display = \(showControls ? "'flex'" : "'none'"));"
+            // 只更新控制列顯示與畫布的縮放/位移，不影響底部控制列位置與大小
+            let displayVal = showControls ? "'flex'" : "'none'"
+            let js = """
+            document.querySelectorAll('.spine-player-controls').forEach(el => el.style.display = \(displayVal));
+            document.querySelectorAll('.spine-player-canvas').forEach(el => {
+                el.style.transformOrigin = 'center center';
+                el.style.transform = 'translate(\(offset.width)px, \(offset.height)px) scale(\(scale))';
+            });
+            """
             webView.evaluateJavaScript(js, completionHandler: nil)
             return
         }
@@ -350,9 +359,12 @@ struct SpineLayerWebView: UIViewRepresentable {
                 .spine-player-canvas {
                     background: transparent !important;
                     pointer-events: none !important;
+                    transform-origin: center center;
+                    transform: translate(\(offset.width)px, \(offset.height)px) scale(\(scale));
                 }
                 .spine-player-controls {
                     pointer-events: auto !important;
+                    z-index: 9999 !important;
                 }
             </style>
             <link rel="stylesheet" href="https://unpkg.com/@esotericsoftware/spine-player@\(layer.version)/dist/spine-player.css">
