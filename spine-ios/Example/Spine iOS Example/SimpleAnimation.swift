@@ -5,33 +5,54 @@ import WebKit
 struct SimpleAnimation: View {
     @State private var showPicker = false
     @State private var selectedVersion = "4.1"
-    @State private var statusText = "請選擇版本，並點擊「開啟資料夾」\n選取包含 .atlas、.png 及 .json/.skel 的資料夾"
-    @State private var payload: SpineWebPayload?
-    @State private var loadID = UUID()
+    @State private var statusText = "請選擇版本，並點擊「+ 新增圖層」\n可重複加入多個 Spine 資料夾進行疊圖"
+    @State private var layers: [SpineLayer] = []
+    @State private var activeLayerID: UUID?
+
+    // 縮放與拖曳狀態
+    @State private var scale: CGFloat = 1.0
+    @State private var lastScale: CGFloat = 1.0
+    @State private var offset: CGSize = .zero
+    @State private var lastOffset: CGSize = .zero
 
     private let versions = ["3.8", "4.0", "4.1", "4.2", "4.3"]
 
     var body: some View {
         VStack(spacing: 0) {
-            // 頂部控制列：版本切換 + 開啟資料夾
-            HStack(spacing: 10) {
+            // 頂部控制列
+            HStack(spacing: 8) {
                 Picker("版本", selection: $selectedVersion) {
                     ForEach(versions, id: \.self) { v in
                         Text("v\(v)").tag(v)
                     }
                 }
                 .pickerStyle(.menu)
-                .padding(.horizontal, 8)
+                .padding(.horizontal, 6)
                 .padding(.vertical, 4)
                 .background(Color(.secondarySystemBackground))
                 .cornerRadius(8)
+
+                Button(action: {
+                    scale = 1.0
+                    lastScale = 1.0
+                    offset = .zero
+                    lastOffset = .zero
+                }) {
+                    Text("重置視角")
+                        .font(.caption.bold())
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 6)
+                        .background(Color(.secondarySystemBackground))
+                        .foregroundColor(.primary)
+                        .cornerRadius(8)
+                }
 
                 Spacer()
 
                 Button(action: {
                     showPicker = true
                 }) {
-                    Text("開啟資料夾")
+                    Text("+ 新增圖層")
                         .font(.subheadline.bold())
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
@@ -43,23 +64,104 @@ struct SimpleAnimation: View {
             .padding(.horizontal)
             .padding(.vertical, 8)
 
-            Divider()
+            // 已加入的圖層列表（可移除或切換顯示控制列）
+            if !layers.isEmpty {
+                Divider()
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(layers) { layer in
+                            HStack(spacing: 6) {
+                                Text("\(layer.displayName) (v\(layer.version))")
+                                    .font(.caption.bold())
+                                    .lineLimit(1)
+                                Button(action: {
+                                    layers.removeAll { $0.id == layer.id }
+                                    if activeLayerID == layer.id {
+                                        activeLayerID = layers.last?.id
+                                    }
+                                }) {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .font(.caption)
+                                        .foregroundColor(.white.opacity(0.85))
+                                }
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(activeLayerID == layer.id ? Color.accentColor : Color.gray)
+                            .foregroundColor(.white)
+                            .cornerRadius(14)
+                            .onTapGesture {
+                                activeLayerID = layer.id
+                            }
+                        }
 
-            // WebView 播放區
-            ZStack {
-                Color(.systemBackground).ignoresSafeArea()
-                if let currentPayload = payload {
-                    SpineWebView(payload: currentPayload, version: selectedVersion)
-                        .id("\(loadID)-\(selectedVersion)")
-                } else {
-                    Text(statusText)
-                        .multilineTextAlignment(.center)
-                        .foregroundColor(.secondary)
-                        .padding()
+                        Button("清空") {
+                            layers.removeAll()
+                            activeLayerID = nil
+                        }
+                        .font(.caption.bold())
+                        .foregroundColor(.red)
+                        .padding(.horizontal, 6)
+                    }
+                    .padding(.horizontal)
+                    .padding(.vertical, 6)
                 }
             }
+
+            Divider()
+
+            // 多圖層疊加 + 雙指縮放拖曳畫布
+            GeometryReader { _ in
+                ZStack {
+                    Color(red: 0.12, green: 0.12, blue: 0.12)
+                        .ignoresSafeArea()
+
+                    if layers.isEmpty {
+                        Text(statusText)
+                            .multilineTextAlignment(.center)
+                            .foregroundColor(.white.opacity(0.7))
+                            .padding()
+                    } else {
+                        ZStack {
+                            ForEach(layers) { layer in
+                                SpineLayerWebView(
+                                    layer: layer,
+                                    showControls: activeLayerID == layer.id
+                                )
+                                .allowsHitTesting(activeLayerID == layer.id)
+                            }
+                        }
+                        .scaleEffect(scale)
+                        .offset(offset)
+                        .contentShape(Rectangle())
+                        .gesture(
+                            SimultaneousGesture(
+                                MagnificationGesture()
+                                    .onChanged { value in
+                                        let nextScale = lastScale * value
+                                        scale = min(max(nextScale, 0.3), 6.0)
+                                    }
+                                    .onEnded { _ in
+                                        lastScale = scale
+                                    },
+                                DragGesture()
+                                    .onChanged { value in
+                                        offset = CGSize(
+                                            width: lastOffset.width + value.translation.width,
+                                            height: lastOffset.height + value.translation.height
+                                        )
+                                    }
+                                    .onEnded { _ in
+                                        lastOffset = offset
+                                    }
+                            )
+                        )
+                    }
+                }
+                .clipped()
+            }
         }
-        .navigationTitle("Spine 全版本預覽")
+        .navigationTitle("Spine 全版本疊圖")
         .inlineNavigationTitle()
         .fileImporter(
             isPresented: $showPicker,
@@ -69,20 +171,21 @@ struct SimpleAnimation: View {
             switch result {
             case .success(let urls):
                 guard let folderURL = urls.first else { return }
-                loadSpineFolder(url: folderURL)
+                addSpineLayer(from: folderURL)
             case .failure(let error):
                 statusText = "讀取失敗：\(error.localizedDescription)"
             }
         }
     }
 
-    private func loadSpineFolder(url: URL) {
+    private func addSpineLayer(from url: URL) {
         let hasAccess = url.startAccessingSecurityScopedResource()
         defer { if hasAccess { url.stopAccessingSecurityScopedResource() } }
 
         do {
+            let layerID = UUID()
             let tempDir = FileManager.default.temporaryDirectory
-                .appendingPathComponent("SpineWebPreview", isDirectory: true)
+                .appendingPathComponent("SpineWebLayer_\(layerID.uuidString)", isDirectory: true)
             try? FileManager.default.removeItem(at: tempDir)
             try FileManager.default.copyItem(at: url, to: tempDir)
 
@@ -94,7 +197,6 @@ struct SimpleAnimation: View {
             guard let atlasURL = files.first(where: { $0.pathExtension.lowercased() == "atlas" }),
                   let skelURL = files.first(where: { ["json", "skel"].contains($0.pathExtension.lowercased()) }) else {
                 statusText = "資料夾內找不到 .atlas 或 .json/.skel 檔案"
-                payload = nil
                 return
             }
 
@@ -118,30 +220,36 @@ struct SimpleAnimation: View {
                 rawDataURIs[name] = "data:\(mime);base64,\(data.base64EncodedString())"
             }
 
-            self.payload = SpineWebPayload(
+            let newLayer = SpineLayer(
+                id: layerID,
+                displayName: url.lastPathComponent,
+                version: selectedVersion,
                 atlasName: atlasURL.lastPathComponent,
                 skelName: skelURL.lastPathComponent,
                 isBinary: isBinary,
                 rawDataURIs: rawDataURIs
             )
-            self.loadID = UUID()
+            layers.append(newLayer)
+            activeLayerID = layerID
         } catch {
             statusText = "載入失敗：\(error.localizedDescription)"
-            payload = nil
         }
     }
 }
 
-struct SpineWebPayload {
+struct SpineLayer: Identifiable {
+    let id: UUID
+    let displayName: String
+    let version: String
     let atlasName: String
     let skelName: String
     let isBinary: Bool
     let rawDataURIs: [String: String]
 }
 
-struct SpineWebView: UIViewRepresentable {
-    let payload: SpineWebPayload
-    let version: String
+struct SpineLayerWebView: UIViewRepresentable {
+    let layer: SpineLayer
+    let showControls: Bool
 
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
@@ -149,13 +257,24 @@ struct SpineWebView: UIViewRepresentable {
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.isOpaque = false
         webView.backgroundColor = .clear
+        webView.scrollView.isScrollEnabled = false
+        webView.scrollView.bounces = false
         return webView
     }
 
     func updateUIView(_ webView: WKWebView, context: Context) {
-        let jsonData = (try? JSONSerialization.data(withJSONObject: payload.rawDataURIs)) ?? Data()
+        let controlsFlag = showControls ? "true" : "false"
+        if context.coordinator.lastLoadedID == layer.id {
+            // 僅切換底部控制列顯示與否，不重新載入模型
+            let js = "document.querySelectorAll('.spine-player-controls').forEach(el => el.style.display = \(showControls ? "'flex'" : "'none'"));"
+            webView.evaluateJavaScript(js, completionHandler: nil)
+            return
+        }
+        context.coordinator.lastLoadedID = layer.id
+
+        let jsonData = (try? JSONSerialization.data(withJSONObject: layer.rawDataURIs)) ?? Data()
         let rawURIsJSON = String(data: jsonData, encoding: .utf8) ?? "{}"
-        let skelKey = payload.isBinary ? "binaryUrl" : "jsonUrl"
+        let skelKey = layer.isBinary ? "binaryUrl" : "jsonUrl"
 
         let html = """
         <!DOCTYPE html>
@@ -165,11 +284,14 @@ struct SpineWebView: UIViewRepresentable {
             <style>
                 html, body, #player-container {
                     margin: 0; padding: 0; width: 100%; height: 100%;
-                    overflow: hidden; background: #1e1e1e;
+                    overflow: hidden; background: transparent !important;
+                }
+                .spine-player-canvas {
+                    background: transparent !important;
                 }
             </style>
-            <link rel="stylesheet" href="https://unpkg.com/@esotericsoftware/spine-player@\(version)/dist/spine-player.css">
-            <script src="https://unpkg.com/@esotericsoftware/spine-player@\(version)/dist/iife/spine-player.js"></script>
+            <link rel="stylesheet" href="https://unpkg.com/@esotericsoftware/spine-player@\(layer.version)/dist/spine-player.css">
+            <script src="https://unpkg.com/@esotericsoftware/spine-player@\(layer.version)/dist/iife/spine-player.js"></script>
         </head>
         <body>
             <div id="player-container"></div>
@@ -177,15 +299,15 @@ struct SpineWebView: UIViewRepresentable {
                 try {
                     const rawURIs = \(rawURIsJSON);
                     new spine.SpinePlayer("player-container", {
-                        \(skelKey): "\(payload.skelName)",
-                        atlasUrl: "\(payload.atlasName)",
+                        \(skelKey): "\(layer.skelName)",
+                        atlasUrl: "\(layer.atlasName)",
                         rawDataURIs: rawURIs,
-                        showControls: true,
+                        showControls: \(controlsFlag),
                         alpha: true,
-                        backgroundColor: "#1e1e1e",
+                        backgroundColor: "#00000000",
                         premultipliedAlpha: true,
                         error: function(player, msg) {
-                            document.body.innerHTML = "<div style='color:#ff6b6b;padding:20px;font-family:sans-serif;'>載入錯誤 (v\(version))：<br>" + msg + "</div>";
+                            document.body.innerHTML = "<div style='color:#ff6b6b;padding:20px;font-family:sans-serif;'>載入錯誤 (v\(layer.version))：<br>" + msg + "</div>";
                         }
                     });
                 } catch (e) {
@@ -197,6 +319,14 @@ struct SpineWebView: UIViewRepresentable {
         """
 
         webView.loadHTMLString(html, baseURL: URL(string: "https://localhost/"))
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator()
+    }
+
+    class Coordinator {
+        var lastLoadedID: UUID?
     }
 }
 
