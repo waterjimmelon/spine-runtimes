@@ -3,9 +3,6 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct SimpleAnimation: View {
-    @StateObject private var controller = SpineController(
-        onInitialized: { _ in }
-    )
     @State private var showPicker = false
     @State private var atlasURL: URL?
     @State private var skeletonURL: URL?
@@ -13,6 +10,7 @@ struct SimpleAnimation: View {
     @State private var selectedAnim: String = ""
     @State private var statusText: String = "請點擊右上角「開啟資料夾」\n選擇包含 .atlas、.png 與 .json/.skel 的資料夾"
     @State private var viewID = UUID()
+    @State private var activeController: SpineController?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -43,11 +41,17 @@ struct SimpleAnimation: View {
             ZStack {
                 Color(.systemBackground).ignoresSafeArea()
                 if let atlas = atlasURL, let skeleton = skeletonURL {
-                    SpineView(
-                        from: .http(atlasURL: atlas, skeletonURL: skeleton),
-                        controller: controller,
-                        mode: .fit,
-                        alignment: .center
+                    SpineFilePlayerView(
+                        atlasURL: atlas,
+                        skeletonURL: skeleton,
+                        onLoaded: { controller, names in
+                            self.activeController = controller
+                            self.animations = names
+                            if let first = names.first {
+                                self.selectedAnim = first
+                                _ = controller.animationState.setAnimation(0, first, true)
+                            }
+                        }
                     )
                     .id(viewID)
                 } else {
@@ -66,7 +70,9 @@ struct SimpleAnimation: View {
                         ForEach(animations, id: \.self) { anim in
                             Button(action: {
                                 selectedAnim = anim
-                                _ = controller.animationState.setAnimation(0, anim, true)
+                                if let ctrl = activeController {
+                                    _ = ctrl.animationState.setAnimation(0, anim, true)
+                                }
                             }) {
                                 Text(anim)
                                     .font(.subheadline.bold())
@@ -81,9 +87,6 @@ struct SimpleAnimation: View {
                     .padding()
                 }
             }
-        }
-        .onDisappear {
-            controller.dispose()
         }
         .navigationTitle("Spine 預覽器")
         .inlineNavigationTitle()
@@ -124,28 +127,62 @@ struct SimpleAnimation: View {
                 return
             }
 
+            self.animations = []
+            self.selectedAnim = ""
+            self.activeController = nil
             self.atlasURL = foundAtlas
             self.skeletonURL = foundSkel
             self.viewID = UUID()
-
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                let animList = controller.skeletonData.animations
-                var names: [String] = []
-                for i in 0..<Int(animList.count) {
-                    if let name = animList[i]?.name {
-                        names.append(String(name))
-                    }
-                }
-                self.animations = names
-                if let first = names.first {
-                    self.selectedAnim = first
-                    _ = controller.animationState.setAnimation(0, first, true)
-                }
-            }
         } catch {
             statusText = "載入失敗：\(error.localizedDescription)"
             atlasURL = nil
             skeletonURL = nil
+        }
+    }
+}
+
+struct SpineFilePlayerView: View {
+    let atlasURL: URL
+    let skeletonURL: URL
+    let onLoaded: (SpineController, [String]) -> Void
+
+    @StateObject private var controller: SpineController
+
+    init(
+        atlasURL: URL,
+        skeletonURL: URL,
+        onLoaded: @escaping (SpineController, [String]) -> Void
+    ) {
+        self.atlasURL = atlasURL
+        self.skeletonURL = skeletonURL
+        self.onLoaded = onLoaded
+        _controller = StateObject(
+            wrappedValue: SpineController(
+                onInitialized: { ctrl in
+                    let animList = ctrl.skeletonData.animations
+                    var names: [String] = []
+                    for i in 0..<Int(animList.count) {
+                        if let name = animList[i]?.name {
+                            names.append(String(name))
+                        }
+                    }
+                    DispatchQueue.main.async {
+                        onLoaded(ctrl, names)
+                    }
+                }
+            )
+        )
+    }
+
+    var body: some View {
+        SpineView(
+            from: .http(atlasURL: atlasURL, skeletonURL: skeletonURL),
+            controller: controller,
+            mode: .fit,
+            alignment: .center
+        )
+        .onDisappear {
+            controller.dispose()
         }
     }
 }
