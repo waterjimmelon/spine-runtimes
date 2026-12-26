@@ -114,16 +114,40 @@ struct SimpleAnimation: View {
                 .padding(.horizontal)
                 .padding(.bottom, 8)
 
-                // 已加入的圖層列表
+                // 已加入的圖層列表（含上下順序調整）
                 if !layers.isEmpty {
                     Divider()
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
-                            ForEach(layers) { layer in
+                            ForEach(Array(layers.enumerated()), id: \.element.id) { index, layer in
                                 HStack(spacing: 6) {
+                                    // 往左移（移到下層）
+                                    if index > 0 {
+                                        Button(action: {
+                                            moveLayer(from: index, to: index - 1)
+                                        }) {
+                                            Image(systemName: "arrow.left")
+                                                .font(.caption2.bold())
+                                                .foregroundColor(.white.opacity(0.9))
+                                        }
+                                    }
+
                                     Text("\(layer.displayName) (v\(layer.version))")
                                         .font(.caption.bold())
                                         .lineLimit(1)
+
+                                    // 往右移（移到上層）
+                                    if index < layers.count - 1 {
+                                        Button(action: {
+                                            moveLayer(from: index, to: index + 1)
+                                        }) {
+                                            Image(systemName: "arrow.right")
+                                                .font(.caption2.bold())
+                                                .foregroundColor(.white.opacity(0.9))
+                                        }
+                                    }
+
+                                    // 刪除圖層
                                     Button(action: {
                                         layers.removeAll { $0.id == layer.id }
                                         if activeLayerID == layer.id {
@@ -238,7 +262,11 @@ struct SimpleAnimation: View {
             }
         }
     }
-
+    private func moveLayer(from sourceIndex: Int, to destinationIndex: Int) {
+        guard layers.indices.contains(sourceIndex),
+              layers.indices.contains(destinationIndex) else { return }
+        layers.swapAt(sourceIndex, destinationIndex)
+    }
     private func addSpineLayer(from url: URL) {
         let hasAccess = url.startAccessingSecurityScopedResource()
         defer { if hasAccess { url.stopAccessingSecurityScopedResource() } }
