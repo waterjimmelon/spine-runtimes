@@ -20,6 +20,7 @@ struct SimpleAnimation: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            VStack(spacing: 0) {
             // 頂部控制列
             HStack(spacing: 8) {
                 Picker("版本", selection: $selectedVersion) {
@@ -158,6 +159,9 @@ struct SimpleAnimation: View {
             }
 
             Divider()
+        }
+        .background(Color(.systemBackground))
+        .zIndex(1)
 
             // 多圖層疊加 + 雙指縮放拖曳畫布
             GeometryReader { _ in
@@ -213,8 +217,11 @@ struct SimpleAnimation: View {
                         }
                     }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .clipped()
+                .contentShape(Rectangle())
             }
+            .zIndex(0)
         }
         .navigationTitle("Spine 全版本疊圖")
         .inlineNavigationTitle()
