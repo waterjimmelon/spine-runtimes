@@ -10,6 +10,7 @@ struct SimpleAnimation: View {
     @State private var activeLayerID: UUID?
 
     // 縮放與拖曳狀態
+    @State private var isZoomMode = false
     @State private var scale: CGFloat = 1.0
     @State private var lastScale: CGFloat = 1.0
     @State private var offset: CGSize = .zero
@@ -32,21 +33,6 @@ struct SimpleAnimation: View {
                 .background(Color(.secondarySystemBackground))
                 .cornerRadius(8)
 
-                Button(action: {
-                    scale = 1.0
-                    lastScale = 1.0
-                    offset = .zero
-                    lastOffset = .zero
-                }) {
-                    Text("重置視角")
-                        .font(.caption.bold())
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 6)
-                        .background(Color(.secondarySystemBackground))
-                        .foregroundColor(.primary)
-                        .cornerRadius(8)
-                }
-
                 Spacer()
 
                 Button(action: {
@@ -62,9 +48,72 @@ struct SimpleAnimation: View {
                 }
             }
             .padding(.horizontal)
-            .padding(.vertical, 8)
+            .padding(.top, 8)
+            .padding(.bottom, 4)
 
-            // 已加入的圖層列表（可移除或切換顯示控制列）
+            // 第二排：縮放與手勢切換列
+            HStack(spacing: 8) {
+                Button(action: {
+                    isZoomMode.toggle()
+                }) {
+                    Text(isZoomMode ? "🔓 縮放拖曳中" : "👆 點擊按鈕中")
+                        .font(.caption.bold())
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(isZoomMode ? Color.orange : Color(.secondarySystemBackground))
+                        .foregroundColor(isZoomMode ? .white : .primary)
+                        .cornerRadius(8)
+                }
+
+                Button(action: {
+                    scale = max(scale - 0.5, 0.3)
+                    lastScale = scale
+                }) {
+                    Text("−")
+                        .font(.subheadline.bold())
+                        .frame(width: 30, height: 28)
+                        .background(Color(.secondarySystemBackground))
+                        .foregroundColor(.primary)
+                        .cornerRadius(6)
+                }
+
+                Text("\(Int(scale * 100))%")
+                    .font(.caption.monospacedDigit())
+                    .frame(minWidth: 40)
+
+                Button(action: {
+                    scale = min(scale + 0.5, 6.0)
+                    lastScale = scale
+                }) {
+                    Text("+")
+                        .font(.subheadline.bold())
+                        .frame(width: 30, height: 28)
+                        .background(Color(.secondarySystemBackground))
+                        .foregroundColor(.primary)
+                        .cornerRadius(6)
+                }
+
+                Spacer()
+
+                Button(action: {
+                    scale = 1.0
+                    lastScale = 1.0
+                    offset = .zero
+                    lastOffset = .zero
+                }) {
+                    Text("重置")
+                        .font(.caption.bold())
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 6)
+                        .background(Color(.secondarySystemBackground))
+                        .foregroundColor(.primary)
+                        .cornerRadius(6)
+                }
+            }
+            .padding(.horizontal)
+            .padding(.bottom, 8)
+
+            // 已加入的圖層列表
             if !layers.isEmpty {
                 Divider()
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -128,34 +177,40 @@ struct SimpleAnimation: View {
                                     layer: layer,
                                     showControls: activeLayerID == layer.id
                                 )
-                                .allowsHitTesting(activeLayerID == layer.id)
+                                // 處於縮放模式時，完全不讓 WebView 攔截觸控
+                                .allowsHitTesting(!isZoomMode && activeLayerID == layer.id)
                             }
                         }
                         .scaleEffect(scale)
                         .offset(offset)
-                        .contentShape(Rectangle())
-                        .gesture(
-                            SimultaneousGesture(
-                                MagnificationGesture()
-                                    .onChanged { value in
-                                        let nextScale = lastScale * value
-                                        scale = min(max(nextScale, 0.3), 6.0)
-                                    }
-                                    .onEnded { _ in
-                                        lastScale = scale
-                                    },
-                                DragGesture()
-                                    .onChanged { value in
-                                        offset = CGSize(
-                                            width: lastOffset.width + value.translation.width,
-                                            height: lastOffset.height + value.translation.height
-                                        )
-                                    }
-                                    .onEnded { _ in
-                                        lastOffset = offset
-                                    }
-                            )
-                        )
+
+                        // 縮放模式下鋪上一層透明手勢感應區
+                        if isZoomMode {
+                            Color.clear
+                                .contentShape(Rectangle())
+                                .gesture(
+                                    SimultaneousGesture(
+                                        MagnificationGesture()
+                                            .onChanged { value in
+                                                let nextScale = lastScale * value
+                                                scale = min(max(nextScale, 0.3), 6.0)
+                                            }
+                                            .onEnded { _ in
+                                                lastScale = scale
+                                            },
+                                        DragGesture()
+                                            .onChanged { value in
+                                                offset = CGSize(
+                                                    width: lastOffset.width + value.translation.width,
+                                                    height: lastOffset.height + value.translation.height
+                                                )
+                                            }
+                                            .onEnded { _ in
+                                                lastOffset = offset
+                                            }
+                                    )
+                                )
+                        }
                     }
                 }
                 .clipped()
@@ -265,7 +320,6 @@ struct SpineLayerWebView: UIViewRepresentable {
     func updateUIView(_ webView: WKWebView, context: Context) {
         let controlsFlag = showControls ? "true" : "false"
         if context.coordinator.lastLoadedID == layer.id {
-            // 僅切換底部控制列顯示與否，不重新載入模型
             let js = "document.querySelectorAll('.spine-player-controls').forEach(el => el.style.display = \(showControls ? "'flex'" : "'none'"));"
             webView.evaluateJavaScript(js, completionHandler: nil)
             return
@@ -288,6 +342,10 @@ struct SpineLayerWebView: UIViewRepresentable {
                 }
                 .spine-player-canvas {
                     background: transparent !important;
+                    pointer-events: none !important;
+                }
+                .spine-player-controls {
+                    pointer-events: auto !important;
                 }
             </style>
             <link rel="stylesheet" href="https://unpkg.com/@esotericsoftware/spine-player@\(layer.version)/dist/spine-player.css">
