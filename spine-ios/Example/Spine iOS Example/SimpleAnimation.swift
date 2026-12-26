@@ -1,65 +1,105 @@
-/******************************************************************************
- * Spine Runtimes License Agreement
- * Last updated April 5, 2025. Replaces all prior versions.
- *
- * Copyright (c) 2013-2025, Esoteric Software LLC
- *
- * Integration of the Spine Runtimes into software or otherwise creating
- * derivative works of the Spine Runtimes is permitted under the terms and
- * conditions of Section 2 of the Spine Editor License Agreement:
- * http://esotericsoftware.com/spine-editor-license
- *
- * Otherwise, it is permitted to integrate the Spine Runtimes into software
- * or otherwise create derivative works of the Spine Runtimes (collectively,
- * "Products"), provided that each user of the Products must obtain their own
- * Spine Editor license and redistribution of the Products in any form must
- * include this license and copyright notice.
- *
- * THE SPINE RUNTIMES ARE PROVIDED BY ESOTERIC SOFTWARE LLC "AS IS" AND ANY
- * EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
- * WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
- * DISCLAIMED. IN NO EVENT SHALL ESOTERIC SOFTWARE LLC BE LIABLE FOR ANY
- * DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
- * (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES,
- * BUSINESS INTERRUPTION, OR LOSS OF USE, DATA, OR PROFITS) HOWEVER CAUSED AND
- * ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
- * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
- * THE SPINE RUNTIMES, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
- *****************************************************************************/
-
-import SpineiOS
 import SwiftUI
+import Spine
+import UniformTypeIdentifiers
 
-struct SimpleAnimation: View {
-
-    @StateObject
-    var controller = SpineController(
-        onInitialized: { controller in
-            controller.animationState.setAnimation(0, "walk", true)
-        }
-    )
+struct SimpleAnimationView: View {
+    @StateObject private var controller = SpineController(onInitialized: { _ in })
+    @State private var showPicker = false
+    @State private var animations: [String] = []
+    @State private var selectedAnim: String = ""
+    @State private var statusText: String = "請點擊右上角選擇 Spine 資料夾\n(內需含 .atlas、.png 及 .json 或 .skel)"
+    @State private var currentFolder: URL?
 
     var body: some View {
-        SpineView(
-            from: .bundle(atlasFileName: "spineboy-pma.atlas", skeletonFileName: "spineboy-pro.skel"),
-            //            from: .http(
-            //                atlasURL: URL(string: "https://github.com/esotericsoftware/spine-runtimes/raw/spine-ios/spine-ios/Example/Spine%20iOS%20Example/Assets/spineboy/spineboy.atlas")!,
-            //                skeletonURL:  URL(string: "https://github.com/esotericsoftware/spine-runtimes/raw/spine-ios/spine-ios/Example/Spine%20iOS%20Example/Assets/spineboy/spineboy-pro.skel")!
-            //            ),
-            controller: controller,
-            mode: .fit,
-            alignment: .center
-        )
-        .onDisappear {
-            // SwiftUI may retain the @StateObject controller after the view disappears.
-            // Explicit disposal is only needed here so leak reporting runs after native teardown.
-            controller.dispose()
-        }
-        .navigationTitle("Simple Animation")
-        .inlineNavigationTitle()
-    }
-}
+        VStack(spacing: 0) {
+            // 動畫顯示區
+            ZStack {
+                Color(.systemBackground).ignoresSafeArea()
+                if currentFolder != nil {
+                    SpineView(from: .custom, controller: controller, boundsProvider: FitBounds(alignment: .center))
+                        .id(currentFolder) // 切換資料夾時重新建立視圖
+                } else {
+                    Text(statusText)
+                        .multilineTextAlignment(.center)
+                        .foregroundColor(.secondary)
+                        .padding()
+                }
+            }
 
-#Preview {
-    SimpleAnimation()
+            // 底部動畫切換列
+            if !animations.isEmpty {
+                Divider()
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack {
+                        ForEach(animations, id: \.self) { anim in
+                            Button(anim) {
+                                selectedAnim = anim
+                                controller.animationState.setAnimationByName(trackIndex: 0, animationName: anim, loop: true)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(selectedAnim == anim ? .accentColor : .gray)
+                        }
+                    }
+                    .padding()
+                }
+            }
+        }
+        .navigationTitle("Spine 預覽器")
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button("開啟資料夾") {
+                    showPicker = true
+                }
+            }
+        }
+        .fileImporter(
+            isPresented: $showPicker,
+            allowedContentTypes: [.folder],
+            allowsMultipleSelection: false
+        ) { result in
+            switch result {
+            case .success(let urls):
+                guard let folderURL = urls.first else { return }
+                loadSpineFolder(url: folderURL)
+            case .failure(let error):
+                statusText = "讀取失敗：\(error.localizedDescription)"
+            }
+        }
+    }
+
+    private func loadSpineFolder(url: URL) {
+        let hasAccess = url.startAccessingSecurityScopedResource()
+        defer { if hasAccess { url.stopAccessingSecurityScopedResource() } }
+
+        do {
+            // 複製到 App 暫存區以確保持續讀取權限與貼圖路徑正確
+            let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("SpinePreview", isDirectory: true)
+            try? FileManager.default.removeItem(at: tempDir)
+            try FileManager.default.copyItem(at: url, to: tempDir)
+
+            let files = try FileManager.default.contentsOfDirectory(at: tempDir, includingPropertiesForKeys: nil)
+            guard let atlasURL = files.first(where: { $0.pathExtension.lowercased() == "atlas" }),
+                  let skelURL = files.first(where: { ["json", "skel"].contains($0.pathExtension.lowercased()) }) else {
+                statusText = "資料夾內找不到 .atlas 或 .json/.skel 檔案"
+                currentFolder = nil
+                return
+            }
+
+            let atlas = try Atlas(from: atlasURL)
+            let drawable = SkeletonDrawable(atlas: atlas, skeletonData: try SkeletonData(from: skelURL, atlas: atlas))
+
+            self.animations = drawable.skeletonData.animations.map { $0.name }
+            self.selectedAnim = self.animations.first ?? ""
+            self.currentFolder = tempDir
+
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                if let first = self.animations.first {
+                    controller.animationState.setAnimationByName(trackIndex: 0, animationName: first, loop: true)
+                }
+            }
+        } catch {
+            statusText = "載入失敗：\(error.localizedDescription)"
+            currentFolder = nil
+        }
+    }
 }
