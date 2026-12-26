@@ -132,8 +132,9 @@ struct SimpleAnimation: View {
                 let animList = controller.skeletonData.animations
                 var names: [String] = []
                 for i in 0..<Int(animList.count) {
-                    let name = String(animList[i].name)
-                    names.append(name)
+                    if let name = animList[i]?.name {
+                        names.append(String(name))
+                    }
                 }
                 self.animations = names
                 if let first = names.first {
