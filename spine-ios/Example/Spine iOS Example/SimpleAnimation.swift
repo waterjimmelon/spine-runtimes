@@ -16,16 +16,23 @@ struct SimpleAnimation: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // 頂部操作列（取代原本的 .toolbar 以避開編譯衝突）
+            // 頂部操作列
             HStack {
                 Text(atlasURL == nil ? "尚未載入動畫" : "已載入：\(animations.count) 個動作")
                     .font(.subheadline)
                     .foregroundColor(.secondary)
                 Spacer()
-                Button("開啟資料夾") {
+                Button(action: {
                     showPicker = true
+                }) {
+                    Text("開啟資料夾")
+                        .font(.subheadline.bold())
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Color.accentColor)
+                        .foregroundColor(.white)
+                        .cornerRadius(8)
                 }
-                .buttonStyle(.borderedProminent)
             }
             .padding(.horizontal)
             .padding(.vertical, 8)
@@ -57,12 +64,18 @@ struct SimpleAnimation: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack {
                         ForEach(animations, id: \.self) { anim in
-                            Button(anim) {
+                            Button(action: {
                                 selectedAnim = anim
-                                controller.animationState.setAnimation(0, anim, true)
+                                _ = controller.animationState.setAnimation(0, anim, true)
+                            }) {
+                                Text(anim)
+                                    .font(.subheadline.bold())
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 6)
+                                    .background(selectedAnim == anim ? Color.accentColor : Color.gray)
+                                    .foregroundColor(.white)
+                                    .cornerRadius(8)
                             }
-                            .buttonStyle(.borderedProminent)
-                            .tint(selectedAnim == anim ? .accentColor : .gray)
                         }
                     }
                     .padding()
@@ -118,14 +131,14 @@ struct SimpleAnimation: View {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                 let animList = controller.skeletonData.animations
                 var names: [String] = []
-                for i in 0..<animList.size {
+                for i in 0..<Int(animList.count) {
                     let name = String(animList[i].name)
                     names.append(name)
                 }
                 self.animations = names
                 if let first = names.first {
                     self.selectedAnim = first
-                    controller.animationState.setAnimation(0, first, true)
+                    _ = controller.animationState.setAnimation(0, first, true)
                 }
             }
         } catch {
