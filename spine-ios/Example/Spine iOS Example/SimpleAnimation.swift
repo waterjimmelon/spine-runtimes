@@ -262,11 +262,13 @@ struct SimpleAnimation: View {
             }
         }
     }
+
     private func moveLayer(from sourceIndex: Int, to destinationIndex: Int) {
         guard layers.indices.contains(sourceIndex),
               layers.indices.contains(destinationIndex) else { return }
         layers.swapAt(sourceIndex, destinationIndex)
     }
+
     private func addSpineLayer(from url: URL) {
         let hasAccess = url.startAccessingSecurityScopedResource()
         defer { if hasAccess { url.stopAccessingSecurityScopedResource() } }
@@ -393,7 +395,10 @@ struct SpineLayerWebView: UIViewRepresentable {
                     transform: translate(\(offset.width)px, \(offset.height)px) scale(\(scale));
                 }
                 .spine-player-controls {
-                    position: relative !important;
+                    position: absolute !important;
+                    bottom: 0 !important;
+                    left: 0 !important;
+                    right: 0 !important;
                     z-index: 9999 !important;
                     pointer-events: auto !important;
                     background: rgba(0, 0, 0, 0.75) !important;
