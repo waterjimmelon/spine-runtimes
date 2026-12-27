@@ -250,13 +250,13 @@ struct SimpleAnimation: View {
         .inlineNavigationTitle()
         .fileImporter(
             isPresented: $showPicker,
-            allowedContentTypes: [.folder],
-            allowsMultipleSelection: false
+            allowedContentTypes: [.item],
+            allowsMultipleSelection: true
         ) { result in
             switch result {
             case .success(let urls):
-                guard let folderURL = urls.first else { return }
-                addSpineLayer(from: folderURL)
+                guard !urls.isEmpty else { return }
+                addSpineLayer(from: urls)
             case .failure(let error):
                 statusText = "讀取失敗：\(error.localizedDescription)"
             }
@@ -269,32 +269,27 @@ struct SimpleAnimation: View {
         layers.swapAt(sourceIndex, destinationIndex)
     }
 
-    private func addSpineLayer(from url: URL) {
-        let hasAccess = url.startAccessingSecurityScopedResource()
-        defer { if hasAccess { url.stopAccessingSecurityScopedResource() } }
+    private func addSpineLayer(from urls: [URL]) {
+        // 針對每個選取的檔案開啟安全存取權限
+        let accessedURLs = urls.filter { $0.startAccessingSecurityScopedResource() }
+        defer {
+            for url in accessedURLs {
+                url.stopAccessingSecurityScopedResource()
+            }
+        }
 
         do {
             let layerID = UUID()
-            let tempDir = FileManager.default.temporaryDirectory
-                .appendingPathComponent("SpineWebLayer_\(layerID.uuidString)", isDirectory: true)
-            try? FileManager.default.removeItem(at: tempDir)
-            try FileManager.default.copyItem(at: url, to: tempDir)
-
-            let files = try FileManager.default.contentsOfDirectory(
-                at: tempDir,
-                includingPropertiesForKeys: nil
-            )
-
-            guard let atlasURL = files.first(where: { $0.pathExtension.lowercased() == "atlas" }),
-                  let skelURL = files.first(where: { ["json", "skel"].contains($0.pathExtension.lowercased()) }) else {
-                statusText = "資料夾內找不到 .atlas 或 .json/.skel 檔案"
+            guard let atlasURL = urls.first(where: { $0.pathExtension.lowercased() == "atlas" }),
+                  let skelURL = urls.first(where: { ["json", "skel"].contains($0.pathExtension.lowercased()) }) else {
+                statusText = "選取的檔案中找不到 .atlas 或 .json/.skel 檔案\n請記得把資料夾裡的檔案全選"
                 return
             }
 
             let isBinary = skelURL.pathExtension.lowercased() == "skel"
             var rawDataURIs: [String: String] = [:]
 
-            for fileURL in files {
+            for fileURL in urls {
                 let name = fileURL.lastPathComponent
                 let ext = fileURL.pathExtension.lowercased()
                 guard ["atlas", "json", "skel", "png", "jpg", "jpeg", "webp"].contains(ext) else { continue }
@@ -311,9 +306,12 @@ struct SimpleAnimation: View {
                 rawDataURIs[name] = "data:\(mime);base64,\(data.base64EncodedString())"
             }
 
+            // 用 .atlas 的檔名（不含副檔名）當作圖層名稱
+            let displayName = atlasURL.deletingPathExtension().lastPathComponent
+
             let newLayer = SpineLayer(
                 id: layerID,
-                displayName: url.lastPathComponent,
+                displayName: displayName,
                 version: selectedVersion,
                 atlasName: atlasURL.lastPathComponent,
                 skelName: skelURL.lastPathComponent,
