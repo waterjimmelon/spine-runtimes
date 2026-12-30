@@ -223,7 +223,8 @@ struct SimpleAnimation: View {
                                     offset: offset
                                 )
                                 .opacity(layer.isVisible ? 1 : 0)
-                                .zIndex(isActive ? 10 : 1)
+                                // 作用中圖層永遠浮到最頂層；其餘維持原本陣列先後順序
+                                .zIndex(isActive ? Double(layers.count + 10) : 0)
                                 .allowsHitTesting(!isZoomMode && isActive)
                             }
                         }
