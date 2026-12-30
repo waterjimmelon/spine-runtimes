@@ -438,13 +438,17 @@ struct SpineLayerWebView: UIViewRepresentable {
         if context.coordinator.lastLoadedID == layer.id {
             // 只更新控制列顯示與畫布的縮放/位移，不影響底部控制列位置與大小
             let displayVal = showControls ? "'flex'" : "'none'"
+            let visibilityVal = showControls ? "'visible'" : "'hidden'"
+            let opacityVal = showControls ? "'1'" : "'0'"
             let pointerVal = showControls ? "'auto'" : "'none'"
             let zVal = showControls ? "'9999'" : "'-1'"
             let js = """
             document.querySelectorAll('.spine-player-controls').forEach(el => {
-                el.style.display = \(displayVal);
-                el.style.pointerEvents = \(pointerVal);
-                el.style.zIndex = \(zVal);
+                el.style.setProperty('display', \(displayVal), 'important');
+                el.style.setProperty('visibility', \(visibilityVal), 'important');
+                el.style.setProperty('opacity', \(opacityVal), 'important');
+                el.style.setProperty('pointer-events', \(pointerVal), 'important');
+                el.style.setProperty('z-index', \(zVal), 'important');
             });
             document.querySelectorAll('.spine-player-canvas').forEach(el => {
                 el.style.transformOrigin = 'center center';
@@ -487,8 +491,11 @@ struct SpineLayerWebView: UIViewRepresentable {
                     right: 0 !important;
                     z-index: 9999 !important;
                     pointer-events: auto !important;
-                    background: rgba(0, 0, 0, 0.75) !important;
+                    background: rgba(0, 0, 0, 0.85) !important;
+                    background-image: none !important;
                     display: \(initialDisplay);
+                    visibility: \(showControls ? "visible" : "hidden");
+                    opacity: \(showControls ? "1" : "0");
                 }
             </style>
             <link rel="stylesheet" href="https://unpkg.com/@esotericsoftware/spine-player@\(layer.version)/dist/spine-player.css">
