@@ -452,6 +452,8 @@ struct SpineLayerWebView: UIViewRepresentable {
         let rawURIsJSON = String(data: jsonData, encoding: .utf8) ?? "{}"
         let skelKey = layer.isBinary ? "binaryUrl" : "jsonUrl"
 
+        let initialDisplay = showControls ? "flex" : "none"
+
         let html = """
         <!DOCTYPE html>
         <html>
@@ -478,6 +480,7 @@ struct SpineLayerWebView: UIViewRepresentable {
                     z-index: 9999 !important;
                     pointer-events: auto !important;
                     background: rgba(0, 0, 0, 0.75) !important;
+                    display: \(initialDisplay) !important;
                 }
             </style>
             <link rel="stylesheet" href="https://unpkg.com/@esotericsoftware/spine-player@\(layer.version)/dist/spine-player.css">
@@ -492,7 +495,7 @@ struct SpineLayerWebView: UIViewRepresentable {
                         \(skelKey): "\(layer.skelName)",
                         atlasUrl: "\(layer.atlasName)",
                         rawDataURIs: rawURIs,
-                        showControls: \(controlsFlag),
+                        showControls: true,
                         alpha: true,
                         backgroundColor: "#00000000",
                         premultipliedAlpha: true,
