@@ -214,7 +214,7 @@ struct SimpleAnimation: View {
                             .padding()
                     } else {
                         ZStack {
-                            ForEach(layers) { layer in
+                            ForEach(Array(layers.enumerated()), id: \.element.id) { index, layer in
                                 let isActive = (activeLayerID == layer.id) && layer.isVisible
                                 SpineLayerWebView(
                                     layer: layer,
@@ -223,8 +223,7 @@ struct SimpleAnimation: View {
                                     offset: offset
                                 )
                                 .opacity(layer.isVisible ? 1 : 0)
-                                // 作用中圖層永遠浮到最頂層；其餘維持原本陣列先後順序
-                                .zIndex(isActive ? Double(layers.count + 10) : 0)
+                                .zIndex(Double(index)) // 只跟隨 ← / → 的陣列順序，點膠囊不會跳到最上層
                                 .allowsHitTesting(!isZoomMode && isActive)
                             }
                         }
