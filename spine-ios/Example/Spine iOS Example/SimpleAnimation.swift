@@ -226,12 +226,13 @@ struct SimpleAnimation: View {
                                 .mask(
                                     VStack(spacing: 0) {
                                         Color.black
-                                        // 非選中圖層在點擊按鈕模式下，底部挖空 45pt 不遮擋下層工具列（不影響 View 尺寸）
-                                        if !isZoomMode && !isActive {
+                                        // 非選中圖層一律將底部挖空 45pt，避免任何模式下遮擋下層工具列（不影響 View 尺寸）
+                                        if !isActive {
                                             Color.clear.frame(height: 45)
                                         }
                                     }
                                 )
+
                                 .zIndex(Double(index)) // 只跟隨 ← / → 的陣列順序，點膠囊不會跳到最上層
                                 .allowsHitTesting(!isZoomMode && isActive)
 
