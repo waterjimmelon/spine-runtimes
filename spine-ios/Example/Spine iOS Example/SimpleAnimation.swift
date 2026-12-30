@@ -480,7 +480,7 @@ struct SpineLayerWebView: UIViewRepresentable {
                     z-index: 9999 !important;
                     pointer-events: auto !important;
                     background: rgba(0, 0, 0, 0.75) !important;
-                    display: \(initialDisplay) !important;
+                    display: \(initialDisplay);
                 }
             </style>
             <link rel="stylesheet" href="https://unpkg.com/@esotericsoftware/spine-player@\(layer.version)/dist/spine-player.css">
