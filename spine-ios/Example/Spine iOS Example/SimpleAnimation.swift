@@ -121,6 +121,16 @@ struct SimpleAnimation: View {
                         HStack(spacing: 8) {
                             ForEach(Array(layers.enumerated()), id: \.element.id) { index, layer in
                                 HStack(spacing: 6) {
+                                    Button(action: {
+                                    layers[index].isVisible.toggle()
+                                        if !layers[index].isVisible && activeLayerID == layer.id {
+                                            activeLayerID = layers.first(where: { $0.isVisible })?.id
+                                        }
+                                    }) {
+                                        Image(systemName: layer.isVisible ? "eye.fill" : "eye.slash")
+                                            .font(.caption2.bold())
+                                            .foregroundColor(layer.isVisible ? .white : .white.opacity(0.45))
+                                    }
                                     // 往左移（移到下層）
                                     if index > 0 {
                                         Button(action: {
@@ -161,7 +171,11 @@ struct SimpleAnimation: View {
                                 }
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 5)
-                                .background(activeLayerID == layer.id ? Color.accentColor : Color.gray)
+                                .background(
+                                        !layer.isVisible
+                                            ? Color.gray.opacity(0.45)
+                                            : (activeLayerID == layer.id ? Color.accentColor : Color.gray)
+                                )
                                 .foregroundColor(.white)
                                 .cornerRadius(14)
                                 .onTapGesture {
@@ -203,11 +217,12 @@ struct SimpleAnimation: View {
                             ForEach(layers) { layer in
                                 SpineLayerWebView(
                                     layer: layer,
-                                    showControls: activeLayerID == layer.id,
+                                    showControls: activeLayerID == layer.id && layer.isVisible,
                                     scale: scale,
                                     offset: offset
                                 )
-                                .allowsHitTesting(!isZoomMode && activeLayerID == layer.id)
+                                .opacity(layer.isVisible ? 1 : 0)
+                                .allowsHitTesting(!isZoomMode && activeLayerID == layer.id && layer.isVisible)
                             }
                         }
 
@@ -269,7 +284,7 @@ struct SimpleAnimation: View {
         layers.swapAt(sourceIndex, destinationIndex)
     }
 
-    private func addSpineLayer(from urls: [URL]) {
+private func addSpineLayer(from urls: [URL]) {
         // 針對每個選取的檔案開啟安全存取權限
         let accessedURLs = urls.filter { $0.startAccessingSecurityScopedResource() }
         defer {
@@ -278,48 +293,110 @@ struct SimpleAnimation: View {
             }
         }
 
+        // 建立「檔名 -> URL」快速查詢表
+        var urlByName: [String: URL] = [:]
+        for fileURL in urls {
+            urlByName[fileURL.lastPathComponent] = fileURL
+        }
+
+        // 找出所有 .atlas 檔案並依檔名排序（確保圖層順序固定）
+        let atlasURLs = urls
+            .filter { $0.pathExtension.lowercased() == "atlas" }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+
+        guard !atlasURLs.isEmpty else {
+            statusText = "選取的檔案中找不到任何 .atlas 檔案\n請確認資料夾裡的檔案已全選"
+            return
+        }
+
+        // 快取已經轉成 Base64 的檔案，避免多個角色共用同張貼圖時重複讀取
+        var base64Cache: [URL: String] = [:]
+        func dataURI(for fileURL: URL) throws -> String {
+            if let cached = base64Cache[fileURL] { return cached }
+            let data = try Data(contentsOf: fileURL)
+            let ext = fileURL.pathExtension.lowercased()
+            let mime: String
+            switch ext {
+            case "png": mime = "image/png"
+            case "jpg", "jpeg": mime = "image/jpeg"
+            case "webp": mime = "image/webp"
+            case "json": mime = "application/json"
+            case "atlas": mime = "text/plain"
+            default: mime = "application/octet-stream"
+            }
+            let uri = "data:\(mime);base64,\(data.base64EncodedString())"
+            base64Cache[fileURL] = uri
+            return uri
+        }
+
+        var addedCount = 0
+        var skippedNames: [String] = []
+
         do {
-            let layerID = UUID()
-            guard let atlasURL = urls.first(where: { $0.pathExtension.lowercased() == "atlas" }),
-                  let skelURL = urls.first(where: { ["json", "skel"].contains($0.pathExtension.lowercased()) }) else {
-                statusText = "選取的檔案中找不到 .atlas 或 .json/.skel 檔案\n請記得把資料夾裡的檔案全選"
-                return
-            }
+            for atlasURL in atlasURLs {
+                let baseName = atlasURL.deletingPathExtension().lastPathComponent
 
-            let isBinary = skelURL.pathExtension.lowercased() == "skel"
-            var rawDataURIs: [String: String] = [:]
-
-            for fileURL in urls {
-                let name = fileURL.lastPathComponent
-                let ext = fileURL.pathExtension.lowercased()
-                guard ["atlas", "json", "skel", "png", "jpg", "jpeg", "webp"].contains(ext) else { continue }
-                let data = try Data(contentsOf: fileURL)
-                let mime: String
-                switch ext {
-                case "png": mime = "image/png"
-                case "jpg", "jpeg": mime = "image/jpeg"
-                case "webp": mime = "image/webp"
-                case "json": mime = "application/json"
-                case "atlas": mime = "text/plain"
-                default: mime = "application/octet-stream"
+                // 1. 尋找同名的 .skel 或 .json
+                let skelURL = urls.first { url in
+                    let ext = url.pathExtension.lowercased()
+                    return (ext == "skel" || ext == "json") &&
+                           url.deletingPathExtension().lastPathComponent == baseName
                 }
-                rawDataURIs[name] = "data:\(mime);base64,\(data.base64EncodedString())"
+
+                guard let validSkelURL = skelURL else {
+                    skippedNames.append(baseName)
+                    continue
+                }
+
+                // 2. 讀取 .atlas 內容，精準抓取裡面參照到的圖片檔名
+                let atlasText = (try? String(contentsOf: atlasURL, encoding: .utf8)) ?? ""
+                let imageExts: Set<String> = ["png", "jpg", "jpeg", "webp"]
+                var rawDataURIs: [String: String] = [:]
+
+                rawDataURIs[atlasURL.lastPathComponent] = try dataURI(for: atlasURL)
+                rawDataURIs[validSkelURL.lastPathComponent] = try dataURI(for: validSkelURL)
+
+                var matchedImageCount = 0
+                for line in atlasText.components(separatedBy: .newlines) {
+                    let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !trimmed.isEmpty else { continue }
+                    let ext = (trimmed as NSString).pathExtension.lowercased()
+                    if imageExts.contains(ext), let imgURL = urlByName[trimmed] {
+                        rawDataURIs[trimmed] = try dataURI(for: imgURL)
+                        matchedImageCount += 1
+                    }
+                }
+
+                // 若 .atlas 內找不到對應檔名（防呆），退回用主檔名前綴配對圖片
+                if matchedImageCount == 0 {
+                    for fileURL in urls {
+                        let ext = fileURL.pathExtension.lowercased()
+                        let name = fileURL.deletingPathExtension().lastPathComponent
+                        if imageExts.contains(ext) && name.hasPrefix(baseName) {
+                            rawDataURIs[fileURL.lastPathComponent] = try dataURI(for: fileURL)
+                        }
+                    }
+                }
+
+                let newLayer = SpineLayer(
+                    id: UUID(),
+                    displayName: baseName,
+                    version: selectedVersion,
+                    atlasName: atlasURL.lastPathComponent,
+                    skelName: validSkelURL.lastPathComponent,
+                    isBinary: validSkelURL.pathExtension.lowercased() == "skel",
+                    rawDataURIs: rawDataURIs
+                )
+                layers.append(newLayer)
+                activeLayerID = newLayer.id
+                addedCount += 1
             }
 
-            // 用 .atlas 的檔名（不含副檔名）當作圖層名稱
-            let displayName = atlasURL.deletingPathExtension().lastPathComponent
-
-            let newLayer = SpineLayer(
-                id: layerID,
-                displayName: displayName,
-                version: selectedVersion,
-                atlasName: atlasURL.lastPathComponent,
-                skelName: skelURL.lastPathComponent,
-                isBinary: isBinary,
-                rawDataURIs: rawDataURIs
-            )
-            layers.append(newLayer)
-            activeLayerID = layerID
+            if addedCount == 0 {
+                statusText = "找到 \(atlasURLs.count) 個 .atlas，但找不到同名的 .skel 或 .json"
+            } else if !skippedNames.isEmpty {
+                statusText = "已匯入 \(addedCount) 個圖層；略過找不到同名骨架的檔案：\(skippedNames.joined(separator: ", "))"
+            }
         } catch {
             statusText = "載入失敗：\(error.localizedDescription)"
         }
@@ -334,6 +411,7 @@ struct SpineLayer: Identifiable {
     let skelName: String
     let isBinary: Bool
     let rawDataURIs: [String: String]
+    var isVisible: Bool = true
 }
 
 struct SpineLayerWebView: UIViewRepresentable {
