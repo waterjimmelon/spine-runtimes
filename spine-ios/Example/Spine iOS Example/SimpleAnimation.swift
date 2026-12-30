@@ -215,14 +215,16 @@ struct SimpleAnimation: View {
                     } else {
                         ZStack {
                             ForEach(layers) { layer in
+                                let isActive = (activeLayerID == layer.id) && layer.isVisible
                                 SpineLayerWebView(
                                     layer: layer,
-                                    showControls: activeLayerID == layer.id && layer.isVisible,
+                                    showControls: isActive,
                                     scale: scale,
                                     offset: offset
                                 )
                                 .opacity(layer.isVisible ? 1 : 0)
-                                .allowsHitTesting(!isZoomMode && activeLayerID == layer.id && layer.isVisible)
+                                .zIndex(isActive ? 10 : 1)
+                                .allowsHitTesting(!isZoomMode && isActive)
                             }
                         }
 
@@ -436,8 +438,14 @@ struct SpineLayerWebView: UIViewRepresentable {
         if context.coordinator.lastLoadedID == layer.id {
             // 只更新控制列顯示與畫布的縮放/位移，不影響底部控制列位置與大小
             let displayVal = showControls ? "'flex'" : "'none'"
+            let pointerVal = showControls ? "'auto'" : "'none'"
+            let zVal = showControls ? "'9999'" : "'-1'"
             let js = """
-            document.querySelectorAll('.spine-player-controls').forEach(el => el.style.display = \(displayVal));
+            document.querySelectorAll('.spine-player-controls').forEach(el => {
+                el.style.display = \(displayVal);
+                el.style.pointerEvents = \(pointerVal);
+                el.style.zIndex = \(zVal);
+            });
             document.querySelectorAll('.spine-player-canvas').forEach(el => {
                 el.style.transformOrigin = 'center center';
                 el.style.transform = 'translate(\(offset.width)px, \(offset.height)px) scale(\(scale))';
