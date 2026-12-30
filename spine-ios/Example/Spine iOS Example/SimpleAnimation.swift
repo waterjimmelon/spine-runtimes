@@ -223,6 +223,8 @@ struct SimpleAnimation: View {
                                     offset: offset
                                 )
                                 .opacity(layer.isVisible ? 1 : 0)
+                                .padding(.bottom, (!isZoomMode && !isActive) ? 44 : 0)
+                                .clipped()
                                 .zIndex(Double(index)) // 只跟隨 ← / → 的陣列順序，點膠囊不會跳到最上層
                                 .allowsHitTesting(!isZoomMode && isActive)
                             }
