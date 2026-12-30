@@ -5,7 +5,7 @@ on:
 
 jobs:
   build:
-    runs-on: macos-14 # 借用雲端 Mac (內建 Xcode)
+    runs-on: macos-15 # 借用雲端 Mac (內建 Xcode)
 
     steps:
       - name: 下載原始碼
