@@ -228,7 +228,7 @@ struct SimpleAnimation: View {
                                         Color.black
                                         // 非選中圖層一律將底部挖空 45pt，避免任何模式下遮擋下層工具列（不影響 View 尺寸）
                                         if !isActive {
-                                            Color.clear.frame(height: 42)
+                                            Color.clear.frame(height: 38)
                                         }
                                     }
                                 )
