@@ -228,7 +228,7 @@ struct SimpleAnimation: View {
                                         Color.black
                                         // 非選中圖層一律將底部挖空 45pt，避免任何模式下遮擋下層工具列（不影響 View 尺寸）
                                         if !isActive {
-                                            Color.clear.frame(height: 55)
+                                            Color.clear.frame(height: 42)
                                         }
                                     }
                                 )
@@ -502,11 +502,14 @@ struct SpineLayerWebView: UIViewRepresentable {
                     right: 0 !important;
                     z-index: 9999 !important;
                     pointer-events: auto !important;
-                    background: #000000 !important;
+                    background: transparent !important;
                     background-image: none !important;
                     display: \(initialDisplay);
                     visibility: \(showControls ? "visible" : "hidden");
                     opacity: \(showControls ? "1" : "0");
+                }
+                .spine-player-buttons {
+                    background: #000000 !important;
                 }
                 .spine-player-timeline,
                 .spine-player-slider {
