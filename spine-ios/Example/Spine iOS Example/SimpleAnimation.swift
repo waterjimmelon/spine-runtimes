@@ -502,12 +502,21 @@ struct SpineLayerWebView: UIViewRepresentable {
                     right: 0 !important;
                     z-index: 9999 !important;
                     pointer-events: auto !important;
-                    background: rgba(0, 0, 0, 0.85) !important;
+                    background: #000000 !important;
                     background-image: none !important;
                     display: \(initialDisplay);
                     visibility: \(showControls ? "visible" : "hidden");
                     opacity: \(showControls ? "1" : "0");
                 }
+                .spine-player-timeline,
+                .spine-player-slider {
+                    background: transparent !important;
+                    background-image: none !important;
+                }
+                .spine-player-slider-value {
+                    background: #2196F3 !important;
+                }
+
             </style>
             <link rel="stylesheet" href="https://unpkg.com/@esotericsoftware/spine-player@\(layer.version)/dist/spine-player.css">
             <script src="https://unpkg.com/@esotericsoftware/spine-player@\(layer.version)/dist/iife/spine-player.js"></script>
